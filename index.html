@@ -1,0 +1,2059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Text Cleaner</title>
+<link rel="manifest" href="manifest.json">
+    <!-- Google Fonts: Plus Jakarta Sans & Noto Sans Devanagari (graceful system fallback offline) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Libraries for PDF and Image Export (deferred so UI renders immediately offline/online) -->
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        /* =========================================================
+           100% PURE CSS NEUMORPHIC DESIGN SYSTEM (ZERO TAILWIND CDN)
+           Fast, offline-ready, and WebView/APK flicker-free
+           ========================================================= */
+        :root {
+            --bg-base: #e6ebf2;
+            --bg-surface: #e6ebf2;
+            --text-primary: #1e293b;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --border-subtle: rgba(255, 255, 255, 0.72);
+            --shadow-light: #ffffff;
+            --shadow-dark: #c5cdd9;
+            --inset-light: #ffffff;
+            --inset-dark: #c3cbd8;
+            --highlight-text: #dc2626;
+            --accent-orange: #f97316;
+            --accent-orange-dark: #ea580c;
+            --accent-soft: rgba(249, 115, 22, 0.14);
+            --danger-text: #dc2626;
+            --danger-soft: rgba(220, 38, 38, 0.12);
+            --success-dot: #10b981;
+            --warn-dot: #f59e0b;
+            --info-dot: #3b82f6;
+            --muted-dot: #64748b;
+        }
+
+        html.dark {
+            --bg-base: #181d25;
+            --bg-surface: #181d25;
+            --text-primary: #f1f5f9;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --border-subtle: rgba(255, 255, 255, 0.05);
+            --shadow-light: #222935;
+            --shadow-dark: #0f1218;
+            --inset-light: #212834;
+            --inset-dark: #0e1116;
+            --highlight-text: #ff4d4f;
+            --accent-soft: rgba(249, 115, 22, 0.18);
+            --danger-text: #f87171;
+            --danger-soft: rgba(248, 113, 113, 0.16);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.25s ease, color 0.25s ease;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        /* Allow text selection ONLY inside editor & search/replace inputs */
+        #input-area,
+        #custom-text-input,
+        #replace-text-input {
+            -webkit-user-select: text !important;
+            -moz-user-select: text !important;
+            user-select: text !important;
+            -webkit-touch-callout: default !important;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* =========================================================
+           LAYOUT CONTAINER
+           ========================================================= */
+        .app-shell {
+            max-width: 920px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 8px 14px 68px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        @media (min-width: 640px) {
+            .app-shell {
+                padding: 24px 22px 104px;
+                gap: 20px;
+            }
+        }
+
+        /* Compact Header */
+        .app-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 2px 4px;
+        }
+
+        .brand-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-logo {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #f97316, #dc2626);
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 4px 4px 10px var(--shadow-dark), -3px -3px 8px var(--shadow-light);
+            flex-shrink: 0;
+        }
+
+        .brand-title {
+            margin: 0;
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+        }
+
+        .autosave-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            padding: 5px 10px;
+            border-radius: 999px;
+            background-color: var(--bg-surface);
+            box-shadow: inset 2px 2px 5px var(--inset-dark), inset -2px -2px 5px var(--inset-light);
+        }
+
+        .autosave-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background-color: var(--success-dot);
+        }
+
+        /* =========================================================
+           NEUMORPHIC SURFACES & BUTTONS
+           ========================================================= */
+        .neu-card {
+            background-color: var(--bg-surface);
+            border-radius: 22px;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 7px 7px 16px var(--shadow-dark),
+                        -7px -7px 16px var(--shadow-light);
+            padding: 16px;
+            transition: background-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        @media (min-width: 640px) {
+            .neu-card {
+                padding: 20px;
+            }
+        }
+
+        .neu-inset {
+            background-color: var(--bg-surface);
+            border-radius: 15px;
+            box-shadow: inset 4px 4px 9px var(--inset-dark),
+                        inset -4px -4px 9px var(--inset-light);
+            transition: background-color 0.25s ease, box-shadow 0.25s ease;
+        }
+
+        .neu-btn {
+            background-color: var(--bg-surface);
+            color: var(--text-primary);
+            border-radius: 13px;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 4px 4px 9px var(--shadow-dark),
+                        -4px -4px 9px var(--shadow-light);
+            font-family: inherit;
+            cursor: pointer;
+            touch-action: manipulation;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+        }
+
+        @media (hover: hover) {
+            .neu-btn:hover:not(:disabled) {
+                transform: translateY(-1px);
+            }
+            .neu-primary-btn:hover {
+                transform: translateY(-1px);
+            }
+            .floating-theme-btn:hover {
+                transform: translateY(-2px);
+            }
+        }
+
+        .neu-btn:active:not(:disabled) {
+            box-shadow: inset 3px 3px 6px var(--inset-dark),
+                        inset -3px -3px 6px var(--inset-light);
+            transform: translateY(0);
+        }
+
+        .neu-btn:disabled {
+            opacity: 0.42;
+            cursor: not-allowed;
+        }
+
+        .btn-active {
+            background: linear-gradient(135deg, #f97316, #ea580c) !important;
+            color: #ffffff !important;
+            border-color: rgba(255, 255, 255, 0.3) !important;
+            box-shadow: 3px 3px 9px var(--shadow-dark),
+                        -2px -2px 7px var(--shadow-light),
+                        0 0 10px rgba(249, 115, 22, 0.35) !important;
+            font-weight: 700 !important;
+        }
+
+        .neu-primary-btn {
+            background: linear-gradient(135deg, #f97316, #dc2626);
+            color: #ffffff;
+            border-radius: 16px;
+            border: none;
+            box-shadow: 5px 5px 13px var(--shadow-dark),
+                        -4px -4px 10px var(--shadow-light);
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 700;
+            padding: 14px 20px;
+            width: 100%;
+            cursor: pointer;
+            touch-action: manipulation;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: transform 0.16s ease, box-shadow 0.16s ease;
+        }
+
+        .neu-primary-btn:active {
+            transform: scale(0.985);
+        }
+
+        .icon-svg {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+        }
+
+        .icon-svg-sm {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
+        }
+
+        .icon-svg-lg {
+            width: 19px;
+            height: 19px;
+            flex-shrink: 0;
+        }
+
+        /* =========================================================
+           1. QUICK REMOVE ACCORDION CARD
+           ========================================================= */
+        .accordion-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .accordion-trigger {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: transparent;
+            border: none;
+            padding: 0;
+            color: inherit;
+            font-family: inherit;
+            cursor: pointer;
+            text-align: left;
+            outline: none;
+        }
+
+        .section-title-group {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+        }
+
+        .icon-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent-orange);
+            flex-shrink: 0;
+        }
+
+        .section-title {
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .header-right-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pill-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background-color: var(--accent-soft);
+            color: var(--accent-orange);
+            white-space: nowrap;
+        }
+
+        .pill-badge-red {
+            background-color: var(--danger-soft);
+            color: var(--danger-text);
+        }
+
+        .reset-filters-btn {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 5px 10px;
+            border-radius: 999px;
+            color: var(--danger-text);
+        }
+
+        .chevron-circle {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .arrow-icon {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .arrow-icon.rotated {
+            transform: rotate(180deg);
+        }
+
+        .accordion-content {
+            display: grid;
+            grid-template-rows: 0fr;
+            opacity: 0;
+            margin-top: 0;
+            transition: grid-template-rows 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+                        opacity 0.24s ease,
+                        margin-top 0.32s ease;
+        }
+
+        .accordion-content.open {
+            grid-template-rows: 1fr;
+            opacity: 1;
+            margin-top: 16px;
+        }
+
+        .accordion-inner {
+            overflow: hidden;
+            padding: 4px 2px;
+        }
+
+        .filter-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        @media (min-width: 520px) {
+            .filter-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 768px) {
+            .filter-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        .filter-btn {
+            height: 42px;
+            padding: 0 10px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* =========================================================
+           2. FIND & REPLACE CARD
+           ========================================================= */
+        .find-replace-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        @media (min-width: 680px) {
+            .find-replace-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+            }
+        }
+
+        .input-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 10px 7px 13px;
+            min-height: 46px;
+        }
+
+        .input-pill input {
+            flex: 1;
+            min-width: 0;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 500;
+        }
+
+        .input-pill input::placeholder {
+            color: var(--text-muted);
+            opacity: 0.8;
+        }
+
+        .mini-icon-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .replace-action-btn {
+            padding: 7px 12px;
+            border-radius: 10px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: var(--accent-orange);
+            flex-shrink: 0;
+        }
+
+        /* =========================================================
+           3. MAIN EDITOR CARD (TOOLBAR, CASE BAR, DUAL-LAYER EDITOR)
+           ========================================================= */
+        .editor-card {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .stats-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .stats-group {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .toolbar-grid {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 3px 2px 5px;
+            scrollbar-width: none;
+        }
+
+        .toolbar-grid::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tool-btn {
+            height: 36px;
+            padding: 0 13px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .tool-btn-accent {
+            color: var(--accent-orange);
+        }
+
+        .tool-btn-danger {
+            color: var(--danger-text);
+        }
+
+        /* Text Case Row */
+        .case-bar {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 3px 2px 5px;
+            scrollbar-width: none;
+        }
+
+        .case-bar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .case-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .case-btn {
+            height: 29px;
+            padding: 0 9px;
+            border-radius: 10px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* Dual-Layer Synchronized Editor (Clean Red Text Only — Zero Background) */
+        .editor-wrapper {
+            position: relative;
+            width: 100%;
+            height: 245px;
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        @media (min-width: 640px) {
+            .editor-wrapper {
+                height: 390px;
+            }
+        }
+
+        .editor-layer {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            padding: 16px;
+            margin: 0;
+            border: none;
+            outline: none;
+            background: transparent;
+            font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            font-size: 15.5px;
+            font-weight: 400;
+            line-height: 1.65;
+            letter-spacing: normal;
+            word-spacing: normal;
+            font-variant-ligatures: none;
+            font-feature-settings: "liga" 0, "clig" 0, "dlig" 0, "calt" 0;
+            font-kerning: none;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            word-break: break-word;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-gutter: stable;
+        }
+
+        #backdrop {
+            z-index: 1;
+            color: var(--text-primary);
+            pointer-events: none;
+            will-change: scroll-position;
+        }
+
+        /* Strictly Red Text Only — No Background Color */
+        #backdrop mark {
+            background: transparent;
+            background-color: transparent;
+            color: var(--highlight-text);
+            border-radius: 0;
+            padding: 0;
+            margin: 0;
+        }
+
+        #input-area {
+            z-index: 2;
+            color: transparent;
+            -webkit-text-fill-color: transparent;
+            caret-color: #f97316;
+            resize: none;
+        }
+
+        #input-area::selection {
+            background-color: rgba(249, 115, 22, 0.22);
+            color: transparent;
+            -webkit-text-fill-color: transparent;
+        }
+
+        #input-area::placeholder {
+            color: var(--text-muted);
+            -webkit-text-fill-color: var(--text-muted);
+            opacity: 0.78;
+        }
+
+        /* =========================================================
+           4. ACTION & EXPORT BAR
+           ========================================================= */
+        .bottom-actions {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
+        @media (min-width: 720px) {
+            .bottom-actions {
+                grid-template-columns: 1.15fr 1fr;
+                gap: 14px;
+            }
+        }
+
+        .export-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .export-btn {
+            padding: 13px 8px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            border-radius: 15px;
+            white-space: nowrap;
+        }
+
+        .export-btn svg {
+            color: var(--accent-orange);
+        }
+
+        /* =========================================================
+           FLOATING THEME BUTTON & TOAST
+           ========================================================= */
+        .floating-theme-btn {
+            position: fixed;
+            bottom: 18px;
+            right: 18px;
+            z-index: 50;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 10px 15px;
+            border-radius: 999px;
+            background-color: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+            box-shadow: 5px 5px 13px var(--shadow-dark),
+                        -5px -5px 13px var(--shadow-light);
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        .floating-theme-btn:active {
+            transform: scale(0.95);
+        }
+
+        .toast-box {
+            position: fixed;
+            bottom: 18px;
+            left: 18px;
+            z-index: 60;
+            background-color: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            box-shadow: 6px 6px 15px var(--shadow-dark),
+                        -6px -6px 15px var(--shadow-light);
+            padding: 11px 16px;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            pointer-events: none;
+            transform: translateY(90px);
+            opacity: 0;
+            transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+        }
+
+        .toast-box.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            background-color: var(--success-dot);
+        }
+
+        /* =========================================================
+           IN-PAGE CLEAR CONFIRMATION MODAL
+           ========================================================= */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            background-color: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.22s ease;
+        }
+
+        .modal-overlay.open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 340px;
+            background-color: var(--bg-surface);
+            color: var(--text-primary);
+            border-radius: 22px;
+            border: 1px solid var(--border-subtle);
+            box-shadow: 10px 10px 24px rgba(0, 0, 0, 0.22),
+                        -6px -6px 16px var(--shadow-light);
+            padding: 22px 20px 18px;
+            text-align: center;
+            transform: scale(0.94);
+            transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .modal-overlay.open .modal-card {
+            transform: scale(1);
+        }
+
+        .modal-icon {
+            width: 46px;
+            height: 46px;
+            margin: 0 auto 12px;
+            border-radius: 15px;
+            background-color: var(--danger-soft);
+            color: var(--danger-text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-title {
+            margin: 0 0 6px;
+            font-size: 1.02rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .modal-desc {
+            margin: 0 0 18px;
+            font-size: 0.83rem;
+            line-height: 1.5;
+            color: var(--text-muted);
+        }
+
+        .modal-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .modal-btn {
+            height: 40px;
+            font-size: 0.84rem;
+            font-weight: 700;
+            border-radius: 13px;
+        }
+
+        .modal-btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: #ffffff;
+            border: none;
+            box-shadow: 4px 4px 10px var(--shadow-dark),
+                        -3px -3px 8px var(--shadow-light);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 116, 139, 0.35);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Hidden File Input for .txt Import -->
+    <input type="file" id="txt-file-input" accept=".txt,text/plain" class="hidden" onchange="handleTxtImport(event)">
+
+    <main class="app-shell">
+
+        <!-- 1. Collapsible Quick Remove Card -->
+        <section class="neu-card">
+            <div class="accordion-header-row">
+                <button type="button" id="quick-remove-toggle" onclick="toggleQuickRemove()" class="accordion-trigger">
+                    <div class="section-title-group">
+                        <span class="icon-badge neu-inset">
+                            <svg class="icon-svg-lg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                            </svg>
+                        </span>
+                        <span class="section-title">Quick Remove</span>
+                    </div>
+
+                    <div class="header-right-group">
+                        <span id="active-filter-badge" class="pill-badge hidden">0 active</span>
+                        <span class="neu-btn chevron-circle">
+                            <svg id="quick-remove-arrow" class="icon-svg arrow-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </span>
+                    </div>
+                </button>
+
+                <button type="button" id="reset-filters-btn" onclick="resetAllFilters()" class="neu-btn reset-filters-btn hidden" title="Turn off all filters">
+                    Reset
+                </button>
+            </div>
+
+            <!-- Animated Filter Grid (16 Clean Filters: 2x8 on Mobile, 4x4 on Desktop) -->
+            <div id="quick-remove-drawer" class="accordion-content">
+                <div class="accordion-inner">
+                    <div class="filter-grid" id="toggle-container">
+                        <button type="button" data-type="url" class="filter-btn neu-btn">🔗 URL</button>
+                        <button type="button" data-type="star" class="filter-btn neu-btn">★ Star</button>
+                        <button type="button" data-type="hash" class="filter-btn neu-btn"># Hash</button>
+                        <button type="button" data-type="hashtag" class="filter-btn neu-btn">#Tag Word</button>
+                        <button type="button" data-type="mention" class="filter-btn neu-btn">@ Mentions</button>
+                        <button type="button" data-type="parens" class="filter-btn neu-btn">( ... )</button>
+                        <button type="button" data-type="brackets" class="filter-btn neu-btn">[..] {..}</button>
+                        <button type="button" data-type="squote" class="filter-btn neu-btn">' ... '</button>
+                        <button type="button" data-type="dquote" class="filter-btn neu-btn">" ... "</button>
+                        <button type="button" data-type="hyphen" class="filter-btn neu-btn">- Hyphen</button>
+                        <button type="button" data-type="numbers" class="filter-btn neu-btn">123 Numbers</button>
+                        <button type="button" data-type="emojis" class="filter-btn neu-btn">😀 Emojis</button>
+                        <button type="button" data-type="punctuation" class="filter-btn neu-btn">.,!? Punct</button>
+                        <button type="button" data-type="spaces" class="filter-btn neu-btn">␣ Extra Space</button>
+                        <button type="button" data-type="blanklines" class="filter-btn neu-btn">↵ Blank Lines</button>
+                        <button type="button" data-type="duplicates" class="filter-btn neu-btn">📑 Dup Lines</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Find & Replace Card -->
+        <section class="neu-card">
+            <div class="find-replace-grid">
+                <!-- Find Input -->
+                <div class="neu-inset input-pill">
+                    <svg class="icon-svg" style="color: var(--accent-orange);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input
+                        type="text"
+                        id="custom-text-input"
+                        placeholder="Find text (comma for multiple)..."
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                    <button type="button" id="case-sensitive-btn" onclick="toggleCaseSensitive()" class="neu-btn mini-icon-btn" title="Match Case">
+                        Aa
+                    </button>
+                    <button type="button" id="clear-search-btn" onclick="clearCustomSearch()" class="neu-btn mini-icon-btn hidden" title="Clear search">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- Replace Input -->
+                <div class="neu-inset input-pill">
+                    <svg class="icon-svg" style="color: var(--text-muted);" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    </svg>
+                    <input
+                        type="text"
+                        id="replace-text-input"
+                        placeholder="Replace with..."
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                    <button type="button" onclick="replaceMatches()" class="neu-btn replace-action-btn" title="Replace all matched search terms">
+                        Replace
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Main Editor Card -->
+        <section class="neu-card editor-card">
+            <!-- Stats & Match Counter -->
+            <div class="stats-bar">
+                <div class="stats-group">
+                    <span id="stat-chars">0 Chars</span>
+                    <span id="stat-words">0 Words</span>
+                    <span id="stat-lines">0 Lines</span>
+                </div>
+                <span id="match-count" class="pill-badge pill-badge-red hidden">0 matches</span>
+            </div>
+
+            <!-- Action Toolbar -->
+            <div class="toolbar-grid">
+                <button type="button" id="undo-btn" onclick="undoAction()" disabled class="neu-btn tool-btn" title="Undo">
+                    <svg class="icon-svg-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                    </svg>
+                    Undo
+                </button>
+                <button type="button" id="redo-btn" onclick="redoAction()" disabled class="neu-btn tool-btn" title="Redo">
+                    <svg class="icon-svg-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M21 10h-10a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6" />
+                    </svg>
+                    Redo
+                </button>
+                <button type="button" onclick="triggerTxtImport()" class="neu-btn tool-btn tool-btn-accent" title="Import .txt file">
+                    <svg class="icon-svg-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    Import
+                </button>
+                <button type="button" onclick="pasteText()" class="neu-btn tool-btn">
+                    <svg class="icon-svg-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                    Paste
+                </button>
+                <button type="button" onclick="copyToClipboard()" class="neu-btn tool-btn">
+                    <svg class="icon-svg-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                    </svg>
+                    Copy
+                </button>
+                <button type="button" onclick="clearEditor()" class="neu-btn tool-btn tool-btn-danger">
+                    Clear
+                </button>
+            </div>
+
+            <!-- Text Case Tools -->
+            <div class="case-bar">
+                <span class="case-label">Case:</span>
+                <button type="button" onclick="transformCase('upper')" class="neu-btn case-btn">UPPERCASE</button>
+                <button type="button" onclick="transformCase('lower')" class="neu-btn case-btn">lowercase</button>
+                <button type="button" onclick="transformCase('title')" class="neu-btn case-btn">Title Case</button>
+                <button type="button" onclick="transformCase('sentence')" class="neu-btn case-btn">Sentence case</button>
+            </div>
+
+            <!-- Synchronized Dual-Layer Highlight Editor -->
+            <div class="editor-wrapper neu-inset">
+                <div id="backdrop" class="editor-layer" aria-hidden="true"></div>
+                <textarea id="input-area" class="editor-layer" placeholder="Type or paste text..." spellcheck="false"></textarea>
+            </div>
+        </section>
+
+        <!-- 4. Primary Remove, Export & Share Row -->
+        <section class="bottom-actions">
+            <button type="button" id="remove-btn" onclick="removeHighlights()" class="neu-primary-btn">
+                <svg class="icon-svg-lg" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                </svg>
+                <span id="remove-btn-label">Remove Highlighted</span>
+            </button>
+
+            <div class="export-grid">
+                <button type="button" onclick="downloadText()" class="neu-btn export-btn">
+                    <svg class="icon-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    TXT
+                </button>
+                <button type="button" onclick="downloadJPG()" class="neu-btn export-btn">
+                    <svg class="icon-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    JPG
+                </button>
+                <button type="button" onclick="downloadPDF()" class="neu-btn export-btn">
+                    <svg class="icon-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                    PDF
+                </button>
+                <button type="button" onclick="shareText()" class="neu-btn export-btn">
+                    <svg class="icon-svg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                    </svg>
+                    Share
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <!-- Floating Light / Dark Theme Switcher -->
+    <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" class="floating-theme-btn" aria-label="Switch Theme">
+        <span id="theme-icon">🌙</span>
+        <span id="theme-label">Dark</span>
+    </button>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast-box" role="status" aria-live="polite">
+        <span id="toast-dot" class="toast-dot"></span>
+        <span id="toast-msg">Done</span>
+    </div>
+
+    <!-- Clear Confirmation Modal -->
+    <div id="clear-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title" onclick="handleModalBackdropClick(event)">
+        <div class="modal-card">
+            <div class="modal-icon" aria-hidden="true">
+                <svg class="icon-svg-lg" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+            <h2 id="clear-modal-title" class="modal-title">Clear All Text?</h2>
+            <p class="modal-desc">Are you sure you want to clear everything in the editor? (You can still use Undo if needed.)</p>
+            <div class="modal-actions">
+                <button type="button" onclick="closeClearModal()" class="neu-btn modal-btn">Cancel</button>
+                <button type="button" onclick="confirmClearEditor()" class="neu-btn modal-btn modal-btn-danger">Yes, Clear</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================
+        // DOM REFERENCES & STATE
+        // =========================================================
+        const inputArea = document.getElementById('input-area');
+        const backdrop = document.getElementById('backdrop');
+        const customInput = document.getElementById('custom-text-input');
+        const replaceInput = document.getElementById('replace-text-input');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+        const caseSensitiveBtn = document.getElementById('case-sensitive-btn');
+        const matchCountEl = document.getElementById('match-count');
+        const activeFilterBadge = document.getElementById('active-filter-badge');
+        const resetFiltersBtn = document.getElementById('reset-filters-btn');
+        const removeBtnLabel = document.getElementById('remove-btn-label');
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        const undoBtn = document.getElementById('undo-btn');
+        const redoBtn = document.getElementById('redo-btn');
+        const txtFileInput = document.getElementById('txt-file-input');
+
+        const STORAGE_KEYS = {
+            DRAFT: 'tc_draft_text_v2',
+            THEME: 'tc_theme_v2'
+        };
+
+        const activeFilters = {
+            url: false,
+            star: false,
+            hash: false,
+            hashtag: false,
+            mention: false,
+            parens: false,
+            brackets: false,
+            squote: false,
+            dquote: false,
+            hyphen: false,
+            numbers: false,
+            emojis: false,
+            punctuation: false,
+            spaces: false,
+            blanklines: false,
+            duplicates: false
+        };
+
+        let customText = '';
+        let isCaseSensitive = false;
+        let isQuickRemoveOpen = false;
+        let isProgrammaticCopy = false;
+
+        // Undo / Redo History Stack
+        let historyStack = [''];
+        let historyIndex = 0;
+        let typingTimer = null;
+        let saveTimer = null;
+        let highlightRaf = null;
+
+        // =========================================================
+        // SAFE REGEX PATTERNS
+        // =========================================================
+        const patterns = {
+            url: /(?:https?:\/\/|www\.)[^\s<>"{}|\\^`\[\]]+|\b(?:[a-zA-Z0-9-]+\.)+(?:com|in|org|net|edu|gov|io|co|ai|app|dev|me|info|biz|xyz|online|site|store|tech|blog|us|uk|ca|au|de|fr|jp|ru|br|za|nl|se|no|es|it|ch|tv|cc|gg|ly|to|link|club|live|news|pro|shop|solutions|today|world|zone)(?:\/[^\s<>"{}|\\^`\[\]]*)?(?=$|[\s.,;:!?()[\]{}"'])/gi,
+            star: /\*/g,
+            hash: /#/g,
+            hashtag: /#[\w\u0900-\u097F]+/g,
+            mention: /@[\w.]+/g,
+            parens: /\([^)\r\n]*\)/g,
+            brackets: /\[[^\]\r\n]*\]|\{[^}\r\n]*\}/g,
+            squote: /'[^'\r\n]*'/g,
+            dquote: /"[^"\r\n]*"/g,
+            hyphen: /-/g,
+            numbers: /\b\d+(?:[.,]\d+)*\b/g,
+            emojis: /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+/gu,
+            punctuation: /[.,!?;:…।]+/g,
+            spaces: /[ \t]{2,}/g,
+            blanklines: /(?:^[ \t]*\r?\n)+/gm
+        };
+
+        // =========================================================
+        // LOCAL STORAGE (AUTO-SAVE DRAFT & THEME MEMORY)
+        // =========================================================
+        function safeStorageGet(key) {
+            try {
+                return localStorage.getItem(key);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function safeStorageSet(key, val) {
+            try {
+                localStorage.setItem(key, val);
+            } catch (e) {
+                // Ignore storage quota or sandbox restrictions
+            }
+        }
+
+        function scheduleAutoSave() {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => {
+                safeStorageSet(STORAGE_KEYS.DRAFT, inputArea.value);
+            }, 350);
+        }
+
+        function initThemeAndDraft() {
+            const savedTheme = safeStorageGet(STORAGE_KEYS.THEME);
+            if (savedTheme === 'dark') {
+                document.documentElement.classList.add('dark');
+                document.getElementById('theme-icon').textContent = '☀️';
+                document.getElementById('theme-label').textContent = 'Light';
+            }
+
+            const savedDraft = safeStorageGet(STORAGE_KEYS.DRAFT);
+            if (savedDraft) {
+                inputArea.value = savedDraft;
+                historyStack = [savedDraft];
+                historyIndex = 0;
+            }
+        }
+
+        // =========================================================
+        // THEME SWITCHER
+        // =========================================================
+        function toggleTheme() {
+            const htmlEl = document.documentElement;
+            const isDark = htmlEl.classList.toggle('dark');
+            document.getElementById('theme-icon').textContent = isDark ? '☀️' : '🌙';
+            document.getElementById('theme-label').textContent = isDark ? 'Light' : 'Dark';
+            safeStorageSet(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+        }
+
+        // =========================================================
+        // ANIMATED QUICK REMOVE ACCORDION
+        // =========================================================
+        function toggleQuickRemove() {
+            isQuickRemoveOpen = !isQuickRemoveOpen;
+            const drawer = document.getElementById('quick-remove-drawer');
+            const arrow = document.getElementById('quick-remove-arrow');
+
+            if (isQuickRemoveOpen) {
+                drawer.classList.add('open');
+                arrow.classList.add('rotated');
+            } else {
+                drawer.classList.remove('open');
+                arrow.classList.remove('rotated');
+            }
+        }
+
+        // =========================================================
+        // FILTER TOGGLES, RESET & FIND/REPLACE CONTROLS
+        // =========================================================
+        filterBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const type = btn.getAttribute('data-type');
+                activeFilters[type] = !activeFilters[type];
+
+                if (activeFilters[type]) {
+                    btn.classList.add('btn-active');
+                } else {
+                    btn.classList.remove('btn-active');
+                }
+
+                updateActiveBadge();
+                scheduleHighlights();
+            });
+        });
+
+        function resetAllFilters() {
+            Object.keys(activeFilters).forEach((k) => {
+                activeFilters[k] = false;
+            });
+            filterBtns.forEach((btn) => btn.classList.remove('btn-active'));
+            updateActiveBadge();
+            scheduleHighlights();
+            showToast('Filters reset', 'muted');
+        }
+
+        function updateActiveBadge() {
+            const count = Object.values(activeFilters).filter(Boolean).length;
+            if (count > 0) {
+                activeFilterBadge.textContent = count + ' active';
+                activeFilterBadge.classList.remove('hidden');
+                resetFiltersBtn.classList.remove('hidden');
+            } else {
+                activeFilterBadge.classList.add('hidden');
+                resetFiltersBtn.classList.add('hidden');
+            }
+        }
+
+        customInput.addEventListener('input', (e) => {
+            customText = e.target.value;
+            if (customText.length > 0) {
+                clearSearchBtn.classList.remove('hidden');
+            } else {
+                clearSearchBtn.classList.add('hidden');
+            }
+            scheduleHighlights();
+        });
+
+        function toggleCaseSensitive() {
+            isCaseSensitive = !isCaseSensitive;
+            if (isCaseSensitive) {
+                caseSensitiveBtn.classList.add('btn-active');
+            } else {
+                caseSensitiveBtn.classList.remove('btn-active');
+            }
+            scheduleHighlights();
+        }
+
+        function clearCustomSearch() {
+            customInput.value = '';
+            customText = '';
+            clearSearchBtn.classList.add('hidden');
+            scheduleHighlights();
+        }
+
+        function getCustomSearchRegex() {
+            if (customText.trim().length === 0) return null;
+            const terms = customText
+                .split(',')
+                .map((t) => t.trim())
+                .filter((t) => t.length > 0);
+            if (terms.length === 0) return null;
+
+            const escapedTerms = terms.map((t) =>
+                t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            );
+            const flags = isCaseSensitive ? 'g' : 'gi';
+            return new RegExp('(?:' + escapedTerms.join('|') + ')', flags);
+        }
+
+        function replaceMatches() {
+            const searchRegex = getCustomSearchRegex();
+            if (!searchRegex) {
+                showToast('Enter text in Find box first', 'warn');
+                customInput.focus();
+                return;
+            }
+
+            const currentText = inputArea.value;
+            if (!currentText) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+
+            const replacement = replaceInput.value;
+            let count = 0;
+            const newText = currentText.replace(searchRegex, () => {
+                count++;
+                return replacement;
+            });
+
+            if (count === 0) {
+                showToast('No matches found to replace', 'muted');
+                return;
+            }
+
+            clearTimeout(typingTimer);
+            pushHistory(currentText);
+            inputArea.value = newText;
+            pushHistory(newText);
+            updateHighlights();
+            updateStats();
+            scheduleAutoSave();
+            showToast('Replaced ' + count + (count === 1 ? ' match' : ' matches'), 'success');
+        }
+
+        // =========================================================
+        // TEXT CASE TOOLS
+        // =========================================================
+        function transformCase(mode) {
+            const currentText = inputArea.value;
+            if (!currentText.trim()) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+
+            let transformed = currentText;
+            if (mode === 'upper') {
+                transformed = currentText.toUpperCase();
+            } else if (mode === 'lower') {
+                transformed = currentText.toLowerCase();
+            } else if (mode === 'title') {
+                transformed = currentText.toLowerCase().replace(/(^|[\s\-\/(\["'])([a-z])/g, (m, sep, ch) => sep + ch.toUpperCase());
+            } else if (mode === 'sentence') {
+                transformed = currentText.toLowerCase().replace(/(^\s*|[.!?]\s+|\n+)([a-z])/g, (m, sep, ch) => sep + ch.toUpperCase());
+            }
+
+            if (transformed === currentText) {
+                showToast('Already formatted', 'muted');
+                return;
+            }
+
+            clearTimeout(typingTimer);
+            pushHistory(currentText);
+            inputArea.value = transformed;
+            pushHistory(transformed);
+            updateHighlights();
+            updateStats();
+            scheduleAutoSave();
+            showToast('Case updated', 'success');
+        }
+
+        // =========================================================
+        // TEXT FILE (.TXT) IMPORT
+        // =========================================================
+        function triggerTxtImport() {
+            txtFileInput.click();
+        }
+
+        function handleTxtImport(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+
+            if (!file.name.toLowerCase().endsWith('.txt') && file.type && file.type !== 'text/plain') {
+                showToast('Please select a .txt file', 'warn');
+                txtFileInput.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const content = typeof e.target.result === 'string' ? e.target.result : '';
+                clearTimeout(typingTimer);
+                pushHistory(inputArea.value);
+                inputArea.value = content;
+                pushHistory(content);
+                inputArea.scrollTop = 0;
+                backdrop.scrollTop = 0;
+                updateHighlights();
+                updateStats();
+                scheduleAutoSave();
+                showToast('Loaded: ' + file.name, 'success');
+                txtFileInput.value = '';
+            };
+            reader.onerror = () => {
+                showToast('Could not read file', 'error');
+                txtFileInput.value = '';
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // =========================================================
+        // EDITOR INPUT, SCROLL SYNC & STATS
+        // =========================================================
+        inputArea.addEventListener('input', () => {
+            scheduleHighlights();
+            updateStats();
+            scheduleAutoSave();
+
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(() => {
+                pushHistory(inputArea.value);
+            }, 400);
+        });
+
+        inputArea.addEventListener('scroll', () => {
+            backdrop.scrollTop = inputArea.scrollTop;
+            backdrop.scrollLeft = inputArea.scrollLeft;
+        });
+
+        function updateStats() {
+            const val = inputArea.value;
+            const chars = val.length;
+            const words = val.trim() ? val.trim().split(/\s+/).length : 0;
+            const lines = val ? val.split(/\r?\n/).length : 0;
+
+            document.getElementById('stat-chars').textContent = chars + ' Chars';
+            document.getElementById('stat-words').textContent = words + ' Words';
+            document.getElementById('stat-lines').textContent = lines + ' Lines';
+        }
+
+        // =========================================================
+        // UNDO / REDO HISTORY
+        // =========================================================
+        function pushHistory(val) {
+            if (historyStack[historyIndex] === val) return;
+            historyStack = historyStack.slice(0, historyIndex + 1);
+            historyStack.push(val);
+            if (historyStack.length > 50) historyStack.shift();
+            historyIndex = historyStack.length - 1;
+            updateHistoryButtons();
+        }
+
+        function undoAction() {
+            clearTimeout(typingTimer);
+            if (historyIndex > 0) {
+                historyIndex--;
+                inputArea.value = historyStack[historyIndex];
+                updateHighlights();
+                updateStats();
+                updateHistoryButtons();
+                scheduleAutoSave();
+                showToast('Undo', 'info');
+            }
+        }
+
+        function redoAction() {
+            clearTimeout(typingTimer);
+            if (historyIndex < historyStack.length - 1) {
+                historyIndex++;
+                inputArea.value = historyStack[historyIndex];
+                updateHighlights();
+                updateStats();
+                updateHistoryButtons();
+                scheduleAutoSave();
+                showToast('Redo', 'info');
+            }
+        }
+
+        function updateHistoryButtons() {
+            undoBtn.disabled = historyIndex <= 0;
+            redoBtn.disabled = historyIndex >= historyStack.length - 1;
+        }
+
+        // =========================================================
+        // HIGHLIGHTING & REMOVAL ENGINE (RANGE MERGING FOR ZERO OVERLAP BUGS)
+        // =========================================================
+        function escapeHTML(str) {
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function collectMatchRanges(text) {
+            const ranges = [];
+            let rawMatchCount = 0;
+
+            // 1. Collect ranges from each active regex filter
+            const regexKeys = [
+                'url', 'star', 'hash', 'hashtag', 'mention', 'parens',
+                'brackets', 'squote', 'dquote', 'hyphen', 'numbers',
+                'emojis', 'punctuation', 'spaces', 'blanklines'
+            ];
+
+            regexKeys.forEach((key) => {
+                if (!activeFilters[key]) return;
+                const re = new RegExp(patterns[key].source, patterns[key].flags);
+                let match;
+                while ((match = re.exec(text)) !== null) {
+                    if (match[0].length === 0) {
+                        re.lastIndex++;
+                        continue;
+                    }
+                    ranges.push([match.index, match.index + match[0].length]);
+                    rawMatchCount++;
+                }
+            });
+
+            // 2. Collect ranges from Custom Find input
+            const customRe = getCustomSearchRegex();
+            if (customRe) {
+                let match;
+                while ((match = customRe.exec(text)) !== null) {
+                    if (match[0].length === 0) {
+                        customRe.lastIndex++;
+                        continue;
+                    }
+                    ranges.push([match.index, match.index + match[0].length]);
+                    rawMatchCount++;
+                }
+            }
+
+            // 3. Collect ranges for Duplicate Lines (keeps first occurrence, highlights repeats)
+            if (activeFilters.duplicates) {
+                const seen = new Set();
+                let pos = 0;
+                const lines = text.split('\n');
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i];
+                    const cleanLine = line.replace(/\r$/, '').trim();
+                    const lineStart = pos;
+                    const lineEnd = pos + line.length;
+                    if (cleanLine.length > 0) {
+                        if (seen.has(cleanLine)) {
+                            ranges.push([lineStart, lineEnd]);
+                            rawMatchCount++;
+                        } else {
+                            seen.add(cleanLine);
+                        }
+                    }
+                    pos = lineEnd + 1; // +1 for '\n'
+                }
+            }
+
+            if (ranges.length === 0) return { merged: [], count: 0 };
+
+            // Merge overlapping or adjacent ranges cleanly
+            ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+            const merged = [ranges[0]];
+            for (let i = 1; i < ranges.length; i++) {
+                const prev = merged[merged.length - 1];
+                const curr = ranges[i];
+                if (curr[0] <= prev[1]) {
+                    if (curr[1] > prev[1]) prev[1] = curr[1];
+                } else {
+                    merged.push(curr);
+                }
+            }
+
+            return { merged, count: merged.length };
+        }
+
+        function scheduleHighlights() {
+            if (highlightRaf) cancelAnimationFrame(highlightRaf);
+            highlightRaf = requestAnimationFrame(() => {
+                highlightRaf = null;
+                updateHighlights();
+            });
+        }
+
+        function updateHighlights() {
+            const text = inputArea.value;
+            const { merged, count } = collectMatchRanges(text);
+
+            if (merged.length === 0) {
+                backdrop.innerHTML = escapeHTML(text) + (text.endsWith('\n') ? '<br>&nbsp;' : '');
+                backdrop.scrollTop = inputArea.scrollTop;
+                backdrop.scrollLeft = inputArea.scrollLeft;
+                matchCountEl.classList.add('hidden');
+                removeBtnLabel.textContent = 'Remove Highlighted';
+                return;
+            }
+
+            let html = '';
+            let lastIndex = 0;
+            for (let i = 0; i < merged.length; i++) {
+                const [start, end] = merged[i];
+                html += escapeHTML(text.slice(lastIndex, start));
+                html += '<mark>' + escapeHTML(text.slice(start, end)) + '</mark>';
+                lastIndex = end;
+            }
+            html += escapeHTML(text.slice(lastIndex));
+            if (text.endsWith('\n')) {
+                html += '<br>&nbsp;';
+            }
+
+            backdrop.innerHTML = html;
+            backdrop.scrollTop = inputArea.scrollTop;
+            backdrop.scrollLeft = inputArea.scrollLeft;
+
+            matchCountEl.textContent = count + (count === 1 ? ' match' : ' matches');
+            matchCountEl.classList.remove('hidden');
+            removeBtnLabel.textContent = 'Remove Highlighted (' + count + ')';
+        }
+
+        function removeHighlights() {
+            const hasAnyFilter = Object.values(activeFilters).some(Boolean) || customText.trim().length > 0;
+            if (!hasAnyFilter) {
+                showToast('Select a filter or type Find text first', 'warn');
+                return;
+            }
+
+            const currentText = inputArea.value;
+            if (!currentText) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+
+            let newText = currentText;
+
+            // Step 1: Duplicate Lines removal (removes entire duplicate line cleanly)
+            if (activeFilters.duplicates) {
+                const seen = new Set();
+                const keptLines = [];
+                const lines = newText.split(/\r?\n/);
+                for (let i = 0; i < lines.length; i++) {
+                    const trimmed = lines[i].trim();
+                    if (trimmed.length === 0) {
+                        keptLines.push(lines[i]);
+                    } else if (!seen.has(trimmed)) {
+                        seen.add(trimmed);
+                        keptLines.push(lines[i]);
+                    }
+                }
+                newText = keptLines.join('\n');
+            }
+
+            // Step 2: Apply remaining active regex filters (hashtag before hash so full tag is removed cleanly if both on)
+            const order = [
+                'url', 'hashtag', 'hash', 'star', 'mention', 'parens',
+                'brackets', 'squote', 'dquote', 'hyphen', 'numbers',
+                'emojis', 'punctuation'
+            ];
+
+            order.forEach((key) => {
+                if (!activeFilters[key]) return;
+                const re = new RegExp(patterns[key].source, patterns[key].flags);
+                newText = newText.replace(re, '');
+            });
+
+            // Step 3: Custom search terms removal
+            const customRe = getCustomSearchRegex();
+            if (customRe) {
+                newText = newText.replace(customRe, '');
+            }
+
+            // Step 4: Whitespace cleanups last
+            if (activeFilters.spaces) {
+                newText = newText.replace(patterns.spaces, ' ');
+            }
+            if (activeFilters.blanklines) {
+                newText = newText.replace(patterns.blanklines, '');
+            }
+
+            if (newText === currentText) {
+                showToast('No matches found to remove', 'muted');
+                return;
+            }
+
+            clearTimeout(typingTimer);
+            pushHistory(currentText);
+            inputArea.value = newText;
+            pushHistory(newText);
+            updateHighlights();
+            updateStats();
+            scheduleAutoSave();
+            showToast('Removed highlighted items!', 'success');
+        }
+
+        // =========================================================
+        // CLIPBOARD, SHARE & EDITOR UTILITIES (WEBVIEW-SAFE)
+        // =========================================================
+        async function copyToClipboard() {
+            const text = inputArea.value;
+            if (!text) {
+                showToast('Nothing to copy', 'warn');
+                return;
+            }
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    showToast('Copied to clipboard', 'success');
+                    return;
+                } catch (err) {
+                    // Fallback below
+                }
+            }
+
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            temp.setAttribute('readonly', '');
+            temp.style.position = 'fixed';
+            temp.style.left = '-9999px';
+            temp.style.opacity = '0';
+            document.body.appendChild(temp);
+            temp.select();
+            temp.setSelectionRange(0, text.length);
+
+            try {
+                isProgrammaticCopy = true;
+                const ok = document.execCommand('copy');
+                isProgrammaticCopy = false;
+                showToast(ok ? 'Copied to clipboard' : 'Copy failed', ok ? 'success' : 'error');
+            } catch (e) {
+                isProgrammaticCopy = false;
+                showToast('Copy failed', 'error');
+            } finally {
+                isProgrammaticCopy = false;
+                document.body.removeChild(temp);
+            }
+        }
+
+        async function pasteText() {
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    const clipText = await navigator.clipboard.readText();
+                    if (clipText) {
+                        clearTimeout(typingTimer);
+                        pushHistory(inputArea.value);
+                        const start = inputArea.selectionStart || 0;
+                        const end = inputArea.selectionEnd || 0;
+                        const val = inputArea.value;
+                        inputArea.value = val.slice(0, start) + clipText + val.slice(end);
+                        inputArea.selectionStart = inputArea.selectionEnd = start + clipText.length;
+                        pushHistory(inputArea.value);
+                        updateHighlights();
+                        updateStats();
+                        scheduleAutoSave();
+                        showToast('Pasted', 'success');
+                        return;
+                    }
+                }
+                inputArea.focus();
+                showToast('Tap inside box and select Paste', 'warn');
+            } catch (e) {
+                inputArea.focus();
+                showToast('Tap inside box and select Paste', 'warn');
+            }
+        }
+
+        function clearEditor() {
+            if (!inputArea.value) {
+                showToast('Editor is already empty', 'muted');
+                return;
+            }
+            const modal = document.getElementById('clear-modal');
+            modal.classList.add('open');
+        }
+
+        function closeClearModal() {
+            const modal = document.getElementById('clear-modal');
+            modal.classList.remove('open');
+        }
+
+        function handleModalBackdropClick(event) {
+            if (event.target && event.target.id === 'clear-modal') {
+                closeClearModal();
+            }
+        }
+
+        function confirmClearEditor() {
+            closeClearModal();
+            if (!inputArea.value) return;
+            clearTimeout(typingTimer);
+            pushHistory(inputArea.value);
+            inputArea.value = '';
+            pushHistory('');
+            updateHighlights();
+            updateStats();
+            scheduleAutoSave();
+            showToast('Cleared', 'muted');
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeClearModal();
+            }
+        });
+
+        async function shareText() {
+            const text = inputArea.value;
+            if (!text.trim()) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'Cleaned Text',
+                        text: text
+                    });
+                    showToast('Shared!', 'success');
+                    return;
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                }
+            }
+
+            // Fallback: copy to clipboard if Web Share API is unavailable
+            await copyToClipboard();
+            showToast('Copied for sharing', 'info');
+        }
+
+        // =========================================================
+        // EXPORT FUNCTIONS (TXT, JPG, HINDI-COMPATIBLE MULTI-PAGE PDF)
+        // =========================================================
+        function downloadText() {
+            const text = inputArea.value;
+            if (!text) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'cleaned-text.txt';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1200);
+            showToast('TXT Downloaded', 'success');
+        }
+
+        function createRenderBox(text, darkTheme) {
+            const box = document.createElement('div');
+            box.style.position = 'fixed';
+            box.style.left = '-9999px';
+            box.style.top = '0';
+            box.style.width = '794px';
+            box.style.padding = '44px';
+            box.style.backgroundColor = darkTheme ? '#181d25' : '#ffffff';
+            box.style.color = darkTheme ? '#f1f5f9' : '#111827';
+            box.style.fontFamily = '"Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif';
+            box.style.fontSize = '18px';
+            box.style.lineHeight = '1.75';
+            box.style.whiteSpace = 'pre-wrap';
+            box.style.wordBreak = 'break-word';
+            box.textContent = text;
+            document.body.appendChild(box);
+            return box;
+        }
+
+        function downloadJPG() {
+            const text = inputArea.value;
+            if (!text) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+
+            if (typeof html2canvas === 'undefined') {
+                showToast('Internet needed for JPG export', 'warn');
+                return;
+            }
+
+            const isDark = document.documentElement.classList.contains('dark');
+            const box = createRenderBox(text, isDark);
+
+            html2canvas(box, { scale: 2, backgroundColor: isDark ? '#181d25' : '#ffffff' })
+                .then((canvas) => {
+                    const link = document.createElement('a');
+                    link.download = 'cleaned-text.jpg';
+                    link.href = canvas.toDataURL('image/jpeg', 0.95);
+                    link.click();
+                    if (document.body.contains(box)) document.body.removeChild(box);
+                    showToast('JPG Downloaded', 'success');
+                })
+                .catch(() => {
+                    if (document.body.contains(box)) document.body.removeChild(box);
+                    showToast('JPG Export failed', 'error');
+                });
+        }
+
+        function downloadPDF() {
+            const text = inputArea.value;
+            if (!text) {
+                showToast('Editor is empty', 'warn');
+                return;
+            }
+
+            if (!window.jspdf || !window.jspdf.jsPDF || typeof html2canvas === 'undefined') {
+                showToast('Internet needed for PDF export', 'warn');
+                return;
+            }
+
+            showToast('Creating PDF...', 'info');
+            const box = createRenderBox(text, false);
+
+            // Render via html2canvas first so Hindi (Devanagari) & Emojis export accurately
+            html2canvas(box, { scale: 2, backgroundColor: '#ffffff' })
+                .then((canvas) => {
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+                    const pageW = pdf.internal.pageSize.getWidth();
+                    const pageH = pdf.internal.pageSize.getHeight();
+                    const margin = 10;
+                    const usableW = pageW - margin * 2;
+                    const usableH = pageH - margin * 2;
+
+                    const pxPerMm = canvas.width / usableW;
+                    const sliceHeightPx = Math.floor(usableH * pxPerMm);
+
+                    let yOffset = 0;
+                    let pageIndex = 0;
+
+                    while (yOffset < canvas.height) {
+                        const currentSliceH = Math.min(sliceHeightPx, canvas.height - yOffset);
+                        const pageCanvas = document.createElement('canvas');
+                        pageCanvas.width = canvas.width;
+                        pageCanvas.height = currentSliceH;
+
+                        const ctx = pageCanvas.getContext('2d');
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+                        ctx.drawImage(
+                            canvas,
+                            0, yOffset, canvas.width, currentSliceH,
+                            0, 0, canvas.width, currentSliceH
+                        );
+
+                        if (pageIndex > 0) pdf.addPage();
+                        const renderedH = currentSliceH / pxPerMm;
+                        pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, usableW, renderedH);
+
+                        yOffset += currentSliceH;
+                        pageIndex++;
+                    }
+
+                    pdf.save('cleaned-text.pdf');
+                    if (document.body.contains(box)) document.body.removeChild(box);
+                    showToast('PDF Downloaded', 'success');
+                })
+                .catch(() => {
+                    if (document.body.contains(box)) document.body.removeChild(box);
+                    showToast('PDF Export failed', 'error');
+                });
+        }
+
+        // =========================================================
+        // TOAST NOTIFICATION
+        // =========================================================
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            const msg = document.getElementById('toast-msg');
+            const dot = document.getElementById('toast-dot');
+
+            const colorMap = {
+                success: 'var(--success-dot)',
+                warn: 'var(--warn-dot)',
+                info: 'var(--info-dot)',
+                error: 'var(--danger-text)',
+                muted: 'var(--muted-dot)'
+            };
+
+            msg.textContent = message;
+            dot.style.backgroundColor = colorMap[type] || colorMap.success;
+
+            toast.classList.add('show');
+            if (toast._timer) clearTimeout(toast._timer);
+
+            toast._timer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2200);
+        }
+
+        // =========================================================
+        // PROTECT WEBSITE UI TEXT FROM LONG-PRESS / SELECTION
+        // =========================================================
+        function isUserInput(el) {
+            return el && (
+                el.id === 'input-area' ||
+                el.id === 'custom-text-input' ||
+                el.id === 'replace-text-input'
+            );
+        }
+
+        document.addEventListener('selectstart', (e) => {
+            if (!isUserInput(e.target)) {
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('contextmenu', (e) => {
+            if (!isUserInput(e.target)) {
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('copy', (e) => {
+            if (!isProgrammaticCopy && !isUserInput(document.activeElement)) {
+                e.preventDefault();
+            }
+        });
+
+        // =========================================================
+        // INITIALIZE APP
+        // =========================================================
+        initThemeAndDraft();
+        updateStats();
+        updateHistoryButtons();
+        updateHighlights();
+    </script>
+</body>
+</html>
