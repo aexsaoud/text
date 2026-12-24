@@ -1,0 +1,20 @@
+{
+  "background_color": "#ffffff",
+  "dir": "ltr",
+  "display": "fullscreen",
+  "name": "Text Highlighter",
+  "orientation": "any",
+  "scope": "/text/",
+  "short_name": "Text",
+  "start_url": "/text/",
+  "theme_color": "#ffffff",
+  "id": "https://aexsaoud.github.io/text/",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
+
